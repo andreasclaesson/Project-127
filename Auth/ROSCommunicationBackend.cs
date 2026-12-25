@@ -102,40 +102,39 @@ namespace Project_127.Auth
 
 		private const string ROS_PLATFORM_KEY_LAUNCHER = "C6fU6TQTPgUVmy3KIB5g8ElA7DrenVpGogSZjsh+lqJaQHqv4Azoctd/v4trfX6cBjbEitUKBG/hRINF4AhQqcg=";
 
-		private static byte[] EncryptROSData(byte[] data, string sessionKey = "")
+		private static byte[] EncryptROSData(byte[] data, string sessionKey)
 		{
+			// Legacy Rockstar protocol compatibility only; callers use TLS.
+			if (String.IsNullOrEmpty(sessionKey))
+			{
+				throw new ArgumentException("ROS encryption requires a session key.", "sessionKey");
+			}
+
 			// Initialize state
 			var state = new ROSCryptoState();
 			List<byte> output = new List<byte>();
 
-			// Decode session key (if applicable)
-			bool hasSecurity = !String.IsNullOrEmpty(sessionKey);
-
-			byte[] sessKey = new byte[16];
-			if (hasSecurity)
+			byte[] keyData = atob(sessionKey);
+			if (keyData.Length < 16)
 			{
-				byte[] keyData = atob(sessionKey);
-				sessKey = new ArraySegment<byte>(keyData, 0, 16).ToArray();
-
+				throw new ArgumentException("Invalid ROS session key.", "sessionKey");
 			}
+			byte[] sessKey = new ArraySegment<byte>(keyData, 0, 16).ToArray();
 
 			// Create a random RC4 key/cipher
 			byte[] rc4Key = new byte[16];
-			var RNG = new RNGCryptoServiceProvider();
-			RNG.GetBytes(rc4Key);
+			using (var RNG = RandomNumberGenerator.Create())
+			{
+				RNG.GetBytes(rc4Key);
+			}
 
 			// XOR the key because the future of encryption is XOR /s
 			for (int i = 0; i < 16; i++)
 			{
 				byte thisChar = (byte)(rc4Key[i] ^ state.GetXorKey()[i]);
 				output.Add(thisChar);
-
-				if (hasSecurity)
-				{
-					rc4Key[i] ^= sessKey[i];
-				}
+				rc4Key[i] ^= sessKey[i];
 			}
-
 
 			// Push RC4 encypted data to output
 			output.AddRange(RC4.Encrypt(rc4Key, data));
@@ -145,20 +144,12 @@ namespace Project_127.Auth
 			tempContent.AddRange(state.GetHashKey());
 
 			// Hash it
-			byte[] hashData;
-			if (!hasSecurity)
+			using (var hashFunc = new HMACSHA1())
 			{
-				hashData = new SHA1Managed().ComputeHash(tempContent.ToArray());
-			}
-			else
-			{
-				var hashFunc = new HMACSHA1();
 				hashFunc.Key = rc4Key;
-				hashData = hashFunc.ComputeHash(tempContent.ToArray());
+				output.AddRange(hashFunc.ComputeHash(tempContent.ToArray()));
 			}
 
-			// Append hash to output
-			output.AddRange(hashData);
 			return output.ToArray();
 		}
 
@@ -346,6 +337,10 @@ namespace Project_127.Auth
 			byte[] hmacKey = new byte[16];
 
 			var rc4Xor = atob(sessionKey);
+			if (rc4Xor.Length < 16)
+			{
+				throw new ArgumentException("Invalid ROS session key.", "sessionKey");
+			}
 
 			for (int i = 0; i < hmacKey.Length; i++)
 			{
@@ -441,7 +436,7 @@ namespace Project_127.Auth
 			{
 				ctime = GetPosixTime();
 			}
-			var RNG = new RNGCryptoServiceProvider();
+			var RNG = RandomNumberGenerator.Create();
 			byte[] machineHash = new byte[32];
 			RNG.GetBytes(machineHash);
 			UInt64 IDSegment = RockstarID ^ MainWindow.DMO.IDSegment_bitwiseXOR;
@@ -667,7 +662,7 @@ namespace Project_127.Auth
 		/// <returns>Launch token base (or null on failed auth)</returns>
 		public static byte[] GenLaunchBase()
 		{
-			var RNG = new RNGCryptoServiceProvider();
+			var RNG = RandomNumberGenerator.Create();
 			var challenge = new byte[8];
 			RNG.GetBytes(challenge);
 
@@ -689,7 +684,7 @@ namespace Project_127.Auth
 		{
 			tokenGenResponse tgr = new tokenGenResponse();
 
-			var RNG = new RNGCryptoServiceProvider();
+			var RNG = RandomNumberGenerator.Create();
 			var challenge = new byte[8];
 			RNG.GetBytes(challenge);
 
