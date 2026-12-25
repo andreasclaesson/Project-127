@@ -1447,6 +1447,46 @@ string lpSymlinkFileName, string lpTargetFileName, SymbolicLink dwFlags);
             return Regex.IsMatch(pBuildName.Trim(), @"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$");
         }
 
+        private static readonly string[] AllowedDownloadHosts = new string[]
+        {
+            "gtav.anushk.net",
+            "github.com",
+            "raw.githubusercontent.com",
+            "objects.githubusercontent.com"
+        };
+
+        /// <summary>
+        /// Allows HTTPS downloads from known hosts and the legacy HTTP mirror host.
+        /// </summary>
+        public static bool IsAllowedDownloadUrl(string pUrl)
+        {
+            Uri uri;
+            if (String.IsNullOrWhiteSpace(pUrl) || !Uri.TryCreate(pUrl.Trim(), UriKind.Absolute, out uri))
+            {
+                return false;
+            }
+
+            bool allowedHost = false;
+            for (int i = 0; i < AllowedDownloadHosts.Length; i++)
+            {
+                if (String.Equals(uri.Host, AllowedDownloadHosts[i], StringComparison.OrdinalIgnoreCase))
+                {
+                    allowedHost = true;
+                    break;
+                }
+            }
+            if (!allowedHost)
+            {
+                return false;
+            }
+            if (uri.Scheme == Uri.UriSchemeHttps)
+            {
+                return true;
+            }
+            return uri.Scheme == Uri.UriSchemeHttp
+                && String.Equals(uri.Host, "gtav.anushk.net", StringComparison.OrdinalIgnoreCase);
+        }
+
         public static string ComputeSha256Hex(string pFilePath)
         {
             using (var sha = SHA256.Create())

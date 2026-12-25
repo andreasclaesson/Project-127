@@ -35,6 +35,21 @@ namespace Project_127.HelperClasses
 
         private static JavaScriptSerializer json = new JavaScriptSerializer();
 
+        private static bool VerifyDownloadedHash(XPathNavigator entry, string pFilePath, string pMd5)
+        {
+            if (entry == null)
+            {
+                return false;
+            }
+            XPathNavigator sha256Node = entry.SelectSingleNode("./sha256");
+            if (sha256Node != null && !String.IsNullOrWhiteSpace(sha256Node.Value))
+            {
+                return String.Equals(HelperClasses.FileHandling.ComputeSha256Hex(pFilePath), sha256Node.Value.Trim(), StringComparison.OrdinalIgnoreCase);
+            }
+            XPathNavigator hashNode = entry.SelectSingleNode("./hash");
+            return hashNode != null && String.Equals(hashNode.Value.Trim(), pMd5, StringComparison.OrdinalIgnoreCase);
+        }
+
         /// <summary>
         /// Function to install subassemblies
         /// </summary>
@@ -87,10 +102,15 @@ namespace Project_127.HelperClasses
                     {
                         var zipdlpath = System.IO.Path.Combine(Globals.ProjectInstallationPath, "dl.zip");
                         string link = zipMirror.Value;
+                        if (!HelperClasses.FileHandling.IsAllowedDownloadUrl(link))
+                        {
+                            HelperClasses.Logger.Log("Download Manager rejected non-allowlisted mirror URL.");
+                            continue;
+                        }
 
                         var zipmd5 = PopupWrapper.PopupDownload(link, zipdlpath, "zip...", true);
 
-                        succeeded = s.SelectSingleNode("./hash").Value.ToLower() == zipmd5;
+                        succeeded = VerifyDownloadedHash(s, zipdlpath, zipmd5);
                         if (!succeeded)
                         {
                             HelperClasses.Logger.Log("Hash comparison inside Download Manager failed.");
@@ -195,8 +215,13 @@ namespace Project_127.HelperClasses
                                     foreach (XPathNavigator mirror in mirrors)
                                     {
                                         string link = mirror.Value;
+                                        if (!HelperClasses.FileHandling.IsAllowedDownloadUrl(link))
+                                        {
+                                            HelperClasses.Logger.Log("Download Manager rejected non-allowlisted mirror URL.");
+                                            continue;
+                                        }
                                         var downloadHash = PopupWrapper.PopupDownload(link, fullPath, file.name, true);
-                                        succeeded = expectedHash == downloadHash;
+                                        succeeded = VerifyDownloadedHash(fileEntry, fullPath, downloadHash);
                                         if (succeeded)
                                         {
                                             break;
@@ -389,6 +414,11 @@ namespace Project_127.HelperClasses
             foreach (XPathNavigator mirror in mirrors)
             {
                 string link = mirror.Value;
+                if (!HelperClasses.FileHandling.IsAllowedDownloadUrl(link))
+                {
+                    HelperClasses.Logger.Log("Download Manager rejected non-allowlisted mirror URL.");
+                    continue;
+                }
                 string expectedHash = fileEntry.SelectSingleNode("./hash").Value.ToLower();
 
                 if (HelperClasses.FileHandling.doesFileExist(fullPath))
@@ -402,7 +432,7 @@ namespace Project_127.HelperClasses
                 }
 
                 var downloadHash = PopupWrapper.PopupDownload(link, fullPath, filename, true);
-                succeeded = expectedHash == downloadHash;
+                succeeded = VerifyDownloadedHash(fileEntry, fullPath, downloadHash);
                 if (succeeded)
                 {
                     break;
@@ -525,6 +555,11 @@ namespace Project_127.HelperClasses
                     foreach (XPathNavigator mirror in mirrors)
                     {
                         string link = mirror.Value;
+                        if (!HelperClasses.FileHandling.IsAllowedDownloadUrl(link))
+                        {
+                            HelperClasses.Logger.Log("Download Manager rejected non-allowlisted mirror URL.");
+                            continue;
+                        }
                         string expectedHash = file.SelectSingleNode("./hash").Value.ToLower();
 
                         if (HelperClasses.FileHandling.doesFileExist(fullPath))
@@ -538,7 +573,7 @@ namespace Project_127.HelperClasses
                         }
 
                         var downloadHash = PopupWrapper.PopupDownload(link, fullPath, filename, true);
-                        succeeded = expectedHash == downloadHash;
+                        succeeded = VerifyDownloadedHash(file, fullPath, downloadHash);
                         if (succeeded)
                         {
                             break;
