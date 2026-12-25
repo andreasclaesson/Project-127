@@ -287,6 +287,9 @@ namespace Project_127.Popups
 
                 try
                 {
+                    string extractionRoot = Path.GetFullPath(myZipExtractionPath);
+                    string extractionRootPrefix = extractionRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
                     using (var archive = ZipFile.OpenRead(ZipFileWeWannaExtract))
                     {
                         totalFiles = archive.Entries.Count();
@@ -298,7 +301,13 @@ namespace Project_127.Popups
                             if (!string.IsNullOrEmpty(file.Name))
                             {
                                 bool doExtract = true;
-                                string PathOnDisk = myZipExtractionPath.TrimEnd('\\') + @"\" + file.FullName.Replace(@"/", @"\");
+                                string entryPath = Path.Combine(extractionRoot, file.FullName.Replace('/', Path.DirectorySeparatorChar));
+                                string PathOnDisk = Path.GetFullPath(entryPath);
+                                if (!PathOnDisk.StartsWith(extractionRootPrefix, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    HelperClasses.Logger.Log("ERROR. ZIP entry escapes extraction directory: '" + file.FullName + "'", true, 0);
+                                    throw new InvalidDataException("ZIP entry escapes extraction directory: " + file.FullName);
+                                }
                                 HelperClasses.FileHandling.createPathOfFile(PathOnDisk); // 99% Chance I fixed this with the createZipPaths Method. Lets keep this to make sure...
                                 if (HelperClasses.FileHandling.doesFileExist(PathOnDisk))
                                 {
