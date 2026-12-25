@@ -320,6 +320,22 @@ namespace Project_127.Auth
 
         private readonly string jsf;
 
+        private static bool IsTrustedAuthOrigin(string url)
+        {
+            Uri uri;
+            return Uri.TryCreate(url, UriKind.Absolute, out uri)
+                && uri.Scheme == Uri.UriSchemeHttps
+                && String.Equals(uri.Host, "rgl.rockstargames.com", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsCaptiveAppleOrigin(string url)
+        {
+            Uri uri;
+            return Uri.TryCreate(url, UriKind.Absolute, out uri)
+                && uri.Scheme == Uri.UriSchemeHttps
+                && String.Equals(uri.Host, "captive.apple.com", StringComparison.OrdinalIgnoreCase);
+        }
+
         private const string credSenderJS = "setTimeout(rememberMeState, 1000, true); setTimeout(setEmail, 1200, '{0}'); setTimeout(setPass, 1500, '{1}');";
         private void LoadingStateChange(object sender, LoadingStateChangedEventArgs args)
         {
@@ -331,7 +347,11 @@ namespace Project_127.Auth
                     browser.Reload(true);
                 }
                 IFrame frame = browser.GetMainFrame();
-                if (frame.Url.Contains("apple") && sendCount != 5)
+                if (frame == null)
+                {
+                    return;
+                }
+                if (IsCaptiveAppleOrigin(frame.Url) && sendCount != 5)
                 {
                     switch (frame.Url.Split('/')[3])
                     {
@@ -344,6 +364,11 @@ namespace Project_127.Auth
                     }
 
                     sendCount += 1;
+                    return;
+                }
+                if (!IsTrustedAuthOrigin(frame.Url))
+                {
+                    HelperClasses.Logger.Log("Skipping auth script injection for untrusted origin.", true, 0);
                     return;
                 }
                 if ((signinInProgress || sendCount > 2) && !softReloaded)
