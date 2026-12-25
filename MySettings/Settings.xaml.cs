@@ -2053,38 +2053,61 @@ namespace Project_127.MySettings
         private void btn_CheckForUpdate_MouseRightButtonDown(object sender, MouseButtonEventArgs e)
         {
             string tb = PopupWrapper.PopupTextbox("Build Name:", "MyBuildName");
-            // Check if we can Download the build from the branch we are currently on.
+            string input = tb == null ? "" : tb.Trim();
 
-            if (HelperClasses.FileHandling.URLExists(tb))
+            if (input == "" || input.ToLower() == "cancel")
             {
-                HelperClasses.Logger.Log("Importing Build. Links: ");
-                HelperClasses.Logger.Log("DDL: " + tb);
-                Globals.ImportBuildFromUrl(tb);
-            }
-            else if (tb != "" && tb.ToLower() != "cancel")
-            {
-                string DLLinkBranch = "https://github.com/TwosHusbandS/Project-127/raw/" + Globals.P127Branch + "/Installer/Builds/" + tb.TrimEnd(".exe") + ".exe";
-                string DLLinkMaster = "https://github.com/TwosHusbandS/Project-127/raw/Master" + "/Installer/Builds/" + tb.TrimEnd(".exe") + ".exe";
-                HelperClasses.Logger.Log("Importing Build. Links: ");
-                HelperClasses.Logger.Log("DLLinkBranch: " + DLLinkBranch);
-                HelperClasses.Logger.Log("DLLinkMaster: " + DLLinkMaster);
-
-                if (HelperClasses.FileHandling.URLExists(DLLinkBranch))
-                {
-                    Globals.ImportBuildFromUrl(DLLinkBranch);
-                }
-                else
-                {
-                    if (HelperClasses.FileHandling.URLExists(DLLinkMaster))
-                    {
-                        Globals.ImportBuildFromUrl(DLLinkMaster);
-                    }
-                }
-
-                HelperClasses.Logger.Log("Both not reachable...");
-
+                PopupWrapper.PopupOk("Cant find that build online.");
+                return;
             }
 
+            // Official build URL entered directly
+            if (HelperClasses.FileHandling.IsOfficialProjectUrl(input))
+            {
+                if (HelperClasses.FileHandling.URLExists(input))
+                {
+                    HelperClasses.Logger.Log("Importing Build. Link: " + input);
+                    Globals.ImportBuildFromUrl(input);
+                    return;
+                }
+            }
+            else if (input.Contains("://"))
+            {
+                HelperClasses.Logger.Log("Refusing non-official build URL: " + input, true, 0);
+                PopupWrapper.PopupError("Only official Project 127 build URLs are allowed.");
+                return;
+            }
+
+            string buildName = input;
+            if (buildName.ToLowerInvariant().EndsWith(".exe"))
+            {
+                buildName = buildName.Substring(0, buildName.Length - 4);
+            }
+            if (!HelperClasses.FileHandling.IsSafeBuildName(buildName))
+            {
+                HelperClasses.Logger.Log("Invalid build name: '" + buildName + "'", true, 0);
+                PopupWrapper.PopupError("Invalid build name.");
+                return;
+            }
+
+            string DLLinkBranch = "https://github.com/TwosHusbandS/Project-127/raw/" + Globals.P127Branch + "/Installer/Builds/" + buildName + ".exe";
+            string DLLinkMaster = "https://github.com/TwosHusbandS/Project-127/raw/Master" + "/Installer/Builds/" + buildName + ".exe";
+            HelperClasses.Logger.Log("Importing Build. Links: ");
+            HelperClasses.Logger.Log("DLLinkBranch: " + DLLinkBranch);
+            HelperClasses.Logger.Log("DLLinkMaster: " + DLLinkMaster);
+
+            if (HelperClasses.FileHandling.URLExists(DLLinkBranch))
+            {
+                Globals.ImportBuildFromUrl(DLLinkBranch);
+                return;
+            }
+            if (HelperClasses.FileHandling.URLExists(DLLinkMaster))
+            {
+                Globals.ImportBuildFromUrl(DLLinkMaster);
+                return;
+            }
+
+            HelperClasses.Logger.Log("Both not reachable...");
             PopupWrapper.PopupOk("Cant find that build online.");
         }
 

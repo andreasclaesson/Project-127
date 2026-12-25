@@ -2,6 +2,7 @@
 <item>
   <version>1.5.3.1</version>
   <url>https://github.com/TwosHusbandS/Project-127/raw/master/Installer/Project_127_Installer_V_1_5_3_1.exe</url>
+  <sha256>3900538619b7da18ec35cff707df1bb1f255cebd9cbfdaee6092b16f44f8fd8e</sha256>
   <buildversiontable>
 	  1.0.323.0;1.24:
 	  1.0.350.0;1.25:

@@ -1282,8 +1282,22 @@ namespace Project_127
                         HelperClasses.Logger.Log("Update found (Version Check returning true).", 1);
                         // HelperClasses.Logger.Log("Checking if URL is reachable.", 1);
 
-                        string DLPath = HelperClasses.FileHandling.GetXMLTagContent(XML_Autoupdate_Temp, "url");
-                        string DLFilename = DLPath.Substring(DLPath.LastIndexOf('/') + 1);
+                        string DLPath = HelperClasses.FileHandling.GetXMLTagContent(XML_Autoupdate_Temp, "url").Trim();
+                        if (!HelperClasses.FileHandling.IsOfficialProjectUrl(DLPath))
+                        {
+                            HelperClasses.Logger.Log("Refusing update from untrusted URL: '" + DLPath + "'", true, 0);
+                            PopupWrapper.PopupError("The update URL is not a trusted official Project 127 URL. Aborting update.");
+                            return;
+                        }
+
+                        string DLFilename = System.IO.Path.GetFileName(new Uri(DLPath).AbsolutePath);
+                        if (String.IsNullOrWhiteSpace(DLFilename) || DLFilename.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
+                        {
+                            HelperClasses.Logger.Log("Refusing update with invalid filename: '" + DLFilename + "'", true, 0);
+                            PopupWrapper.PopupError("The update URL has an invalid installer filename. Aborting update.");
+                            return;
+                        }
+                        string expectedSha256 = HelperClasses.FileHandling.GetXMLTagContent(XML_Autoupdate_Temp, "sha256").Trim().ToLowerInvariant();
                         string LocalFileName = Globals.ProjectInstallationPath.TrimEnd('\\') + @"\" + DLFilename;
 
                         //if (!HelperClasses.FileHandling.URLExists(DLPath, 2500))
@@ -1315,11 +1329,26 @@ namespace Project_127
 
                             if (HelperClasses.FileHandling.GetSizeOfFile(LocalFileName) > 50000)
                             {
-                                HelperClasses.Logger.Log("Installer on Disk looks good, Starting Installer, Exits this now.", 1);
-                                //HelperClasses.ProcessHandler.StartProcess(LocalFileName);
-                                Process.Start(LocalFileName);
-                                Task.Delay(500).GetAwaiter().GetResult();
-                                Globals.ProperExit();
+                                if (!String.IsNullOrEmpty(expectedSha256) &&
+                                    !String.Equals(HelperClasses.FileHandling.ComputeSha256Hex(LocalFileName), expectedSha256, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    HelperClasses.Logger.Log("Installer SHA-256 did not match Update.xml. Refusing to start it.", true, 0);
+                                    HelperClasses.FileHandling.deleteFile(LocalFileName);
+                                    PopupWrapper.PopupError("The downloaded installer failed its SHA-256 integrity check. Aborting update.");
+                                }
+                                else if (!HelperClasses.FileHandling.VerifyAuthenticodeSignature(LocalFileName))
+                                {
+                                    HelperClasses.Logger.Log("Installer has no valid Authenticode signature. Refusing to start it.", true, 0);
+                                    HelperClasses.FileHandling.deleteFile(LocalFileName);
+                                    PopupWrapper.PopupError("The downloaded installer is not signed by a trusted publisher. Aborting update.");
+                                }
+                                else
+                                {
+                                    HelperClasses.Logger.Log("Installer on Disk looks good, Starting Installer, Exits this now.", 1);
+                                    Process.Start(LocalFileName);
+                                    Task.Delay(500).GetAwaiter().GetResult();
+                                    Globals.ProperExit();
+                                }
                             }
                             else
                             {
@@ -1868,9 +1897,25 @@ namespace Project_127
         {
             HelperClasses.Logger.Log("Importing Build from '" + pUrl + "'");
 
+            if (!HelperClasses.FileHandling.IsOfficialProjectUrl(pUrl))
+            {
+                HelperClasses.Logger.Log("Refusing to import build from untrusted URL.", true, 0);
+                PopupWrapper.PopupError("Refusing to import a build from an untrusted URL.");
+                return;
+            }
+
             string pDownloadLocation = ProjectInstallationPath.TrimEnd('\\') + @"\NewBuild.exe";
 
             PopupWrapper.PopupDownload(pUrl, pDownloadLocation, "Custom Build");
+
+            if (!HelperClasses.FileHandling.doesFileExist(pDownloadLocation) ||
+                !HelperClasses.FileHandling.VerifyAuthenticodeSignature(pDownloadLocation))
+            {
+                HelperClasses.Logger.Log("Refusing to import missing or unsigned build.", true, 0);
+                HelperClasses.FileHandling.deleteFile(pDownloadLocation);
+                PopupWrapper.PopupError("Refusing to import a build without a valid Authenticode signature.");
+                return;
+            }
 
             Process p = new Process();
             p.StartInfo.FileName = ProjectInstallationPath.TrimEnd('\\') + @"\Project 127 Launcher.exe";

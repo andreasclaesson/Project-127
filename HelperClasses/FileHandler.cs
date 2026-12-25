@@ -1320,5 +1320,139 @@ string lpSymlinkFileName, string lpTargetFileName, SymbolicLink dwFlags);
             return input;
         }
 
+        private static readonly Guid WinTrustGenericVerifyV2 = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct WinTrustFileInfo
+        {
+            public uint cbStruct;
+            public IntPtr pcwszFilePath;
+            public IntPtr hFile;
+            public IntPtr pgKnownSubject;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct WinTrustData
+        {
+            public uint cbStruct;
+            public IntPtr pPolicyCallbackData;
+            public IntPtr pSIPClientData;
+            public uint dwUIChoice;
+            public uint fdwRevocationChecks;
+            public uint dwUnionChoice;
+            public IntPtr pFile;
+            public uint dwStateAction;
+            public IntPtr hWVTStateData;
+            public IntPtr pwszURLReference;
+            public uint dwProvFlags;
+            public uint dwUIContext;
+            public IntPtr pSignatureSettings;
+        }
+
+        [DllImport("wintrust.dll", ExactSpelling = true, SetLastError = false, CharSet = CharSet.Unicode)]
+        private static extern int WinVerifyTrust(IntPtr hwnd, ref Guid pgActionID, IntPtr pWVTData);
+
+        /// <summary>
+        /// Returns true if the file has a valid Authenticode signature trusted by Windows.
+        /// </summary>
+        public static bool VerifyAuthenticodeSignature(string pFilePath)
+        {
+            if (String.IsNullOrEmpty(pFilePath) || !File.Exists(pFilePath))
+            {
+                return false;
+            }
+
+            IntPtr filePathPtr = IntPtr.Zero;
+            IntPtr fileInfoPtr = IntPtr.Zero;
+            IntPtr trustDataPtr = IntPtr.Zero;
+            try
+            {
+                filePathPtr = Marshal.StringToHGlobalUni(pFilePath);
+
+                var fileInfo = new WinTrustFileInfo();
+                fileInfo.cbStruct = (uint)Marshal.SizeOf(typeof(WinTrustFileInfo));
+                fileInfo.pcwszFilePath = filePathPtr;
+                fileInfoPtr = Marshal.AllocHGlobal((int)fileInfo.cbStruct);
+                Marshal.StructureToPtr(fileInfo, fileInfoPtr, false);
+
+                var trustData = new WinTrustData();
+                trustData.cbStruct = (uint)Marshal.SizeOf(typeof(WinTrustData));
+                trustData.dwUIChoice = 2; // WTD_UI_NONE
+                trustData.fdwRevocationChecks = 0; // WTD_REVOKE_NONE
+                trustData.dwUnionChoice = 1; // WTD_CHOICE_FILE
+                trustData.pFile = fileInfoPtr;
+                trustData.dwStateAction = 1; // WTD_STATEACTION_VERIFY
+                trustData.dwProvFlags = 0x1000; // WTD_CACHE_ONLY_URL_RETRIEVAL
+                trustDataPtr = Marshal.AllocHGlobal((int)trustData.cbStruct);
+                Marshal.StructureToPtr(trustData, trustDataPtr, false);
+
+                Guid action = WinTrustGenericVerifyV2;
+                int result = WinVerifyTrust(IntPtr.Zero, ref action, trustDataPtr);
+
+                trustData = (WinTrustData)Marshal.PtrToStructure(trustDataPtr, typeof(WinTrustData));
+                trustData.dwStateAction = 2; // WTD_STATEACTION_CLOSE
+                Marshal.StructureToPtr(trustData, trustDataPtr, false);
+                WinVerifyTrust(IntPtr.Zero, ref action, trustDataPtr);
+
+                return result == 0;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                if (trustDataPtr != IntPtr.Zero) Marshal.FreeHGlobal(trustDataPtr);
+                if (fileInfoPtr != IntPtr.Zero) Marshal.FreeHGlobal(fileInfoPtr);
+                if (filePathPtr != IntPtr.Zero) Marshal.FreeHGlobal(filePathPtr);
+            }
+        }
+
+        /// <summary>
+        /// Returns true if the URL is HTTPS and points into the official Project 127 GitHub repository.
+        /// </summary>
+        public static bool IsOfficialProjectUrl(string pUrl)
+        {
+            Uri uri;
+            if (String.IsNullOrWhiteSpace(pUrl) || !Uri.TryCreate(pUrl.Trim(), UriKind.Absolute, out uri))
+            {
+                return false;
+            }
+            if (uri.Scheme != Uri.UriSchemeHttps)
+            {
+                return false;
+            }
+            string path = Uri.UnescapeDataString(uri.AbsolutePath);
+            if (path.Contains("..") || path.IndexOf('\\') >= 0)
+            {
+                return false;
+            }
+            bool officialHost = String.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase)
+                || String.Equals(uri.Host, "raw.githubusercontent.com", StringComparison.OrdinalIgnoreCase);
+            if (!officialHost)
+            {
+                return false;
+            }
+            return path.StartsWith("/TwosHusbandS/Project-127/", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsSafeBuildName(string pBuildName)
+        {
+            if (String.IsNullOrWhiteSpace(pBuildName))
+            {
+                return false;
+            }
+            return Regex.IsMatch(pBuildName.Trim(), @"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$");
+        }
+
+        public static string ComputeSha256Hex(string pFilePath)
+        {
+            using (var sha = SHA256.Create())
+            using (var stream = File.OpenRead(pFilePath))
+            {
+                return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+            }
+        }
+
     } // End of Class
 } // End of NameSpace
