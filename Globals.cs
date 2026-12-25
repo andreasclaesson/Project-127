@@ -907,8 +907,6 @@ namespace Project_127
                 return a;
             });
 
-            pipeServer.registerEndpoint("getBaseToken", Auth.ROSCommunicationBackend.GenLaunchBase);
-
             pipeServer.registerEndpoint("log", a =>
             {
                 HelperClasses.Logger.Log(Encoding.UTF8.GetString(a).TrimEnd('\0'));

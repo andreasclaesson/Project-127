@@ -49,13 +49,13 @@ namespace Project_127.HelperClasses
             this.maxThreads = maxThreads;
             this.pipeName = pipeName;
             defPipeSecurity = new PipeSecurity();
-            var id = new System.Security.Principal.SecurityIdentifier(
-                System.Security.Principal.WellKnownSidType.AuthenticatedUserSid,
-                null);
-            defPipeSecurity.SetAccessRule(new PipeAccessRule(id, 
-                PipeAccessRights.ReadWrite,
-                System.Security.AccessControl.AccessControlType.Allow));
-
+            var currentUser = System.Security.Principal.WindowsIdentity.GetCurrent().User;
+            if (currentUser != null)
+            {
+                defPipeSecurity.SetAccessRule(new PipeAccessRule(currentUser,
+                    PipeAccessRights.ReadWrite,
+                    System.Security.AccessControl.AccessControlType.Allow));
+            }
         }
 
         private void BaseServerThread(object threadInfo)
@@ -117,8 +117,27 @@ namespace Project_127.HelperClasses
             {
                 readCount = pS.Read(buffer, 0, 256);
                 input.AddRange(buffer.Take(readCount));
-            } 
+            }
             while (!pS.IsMessageComplete);
+
+            try
+            {
+                var currentUser = GetShortUserName(System.Security.Principal.WindowsIdentity.GetCurrent().Name);
+                var clientUser = GetShortUserName(pS.GetImpersonationUserName());
+                if (clientUser.Length == 0 || !String.Equals(clientUser, currentUser, StringComparison.OrdinalIgnoreCase))
+                {
+                    HelperClasses.Logger.Log("Rejected IPC connection from unexpected user.");
+                    pS.Close();
+                    pS.Dispose();
+                    return;
+                }
+            }
+            catch
+            {
+                try { pS.Close(); pS.Dispose(); } catch { }
+                return;
+            }
+
             var epEnd = input.FindIndex(a => a == 0);
             string epTarget = null;
             if (epEnd != -1)
@@ -155,6 +174,16 @@ namespace Project_127.HelperClasses
             pS.Dispose();
         }
 
+
+        private static string GetShortUserName(string userName)
+        {
+            if (String.IsNullOrEmpty(userName))
+            {
+                return "";
+            }
+            int separatorIndex = userName.LastIndexOf('\\');
+            return separatorIndex >= 0 ? userName.Substring(separatorIndex + 1) : userName;
+        }
 
         /// <summary>
         /// Adds and enpoint for an pipe call
