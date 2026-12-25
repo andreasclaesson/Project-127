@@ -368,6 +368,11 @@ namespace Project_127.MySettings
             {
                 if (value != P127Mode)
                 {
+                    if (!Globals.IsValidBranchName(value))
+                    {
+                        HelperClasses.Logger.Log("Rejected invalid P127 Mode value: '" + value + "'", true, 0);
+                        return;
+                    }
                     SetSetting("Mode", value);
 
                     if (value.ToLower() != "default")
@@ -405,6 +410,11 @@ namespace Project_127.MySettings
             {
                 if (value != DMMode)
                 {
+                    if (!Globals.IsValidBranchName(value))
+                    {
+                        HelperClasses.Logger.Log("Rejected invalid DM Mode value: '" + value + "'", true, 0);
+                        return;
+                    }
                     SetSetting("DMMode", value);
 
                     ComponentManager.SetMode(value.ToLower());

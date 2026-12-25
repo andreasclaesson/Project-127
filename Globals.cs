@@ -82,15 +82,49 @@ namespace Project_127
 
 
 
+        private const string OfficialRawGithubBase = "https://raw.githubusercontent.com/TwosHusbandS/Project-127/";
+
+        /// <summary>
+        /// Returns true when the value is a safe single-segment branch/mode name.
+        /// </summary>
+        public static bool IsValidBranchName(string pBranch)
+        {
+            if (String.IsNullOrWhiteSpace(pBranch))
+            {
+                return false;
+            }
+            string branch = pBranch.Trim();
+            if (String.Equals(branch, "default", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            if (branch.Contains("..") || branch.Length > 64)
+            {
+                return false;
+            }
+            return Regex.IsMatch(branch, @"^[A-Za-z0-9][A-Za-z0-9._-]*$");
+        }
+
+        private static string GetOfficialRawInstallerUrl(string pBranch, string pFileName)
+        {
+            if (!IsValidBranchName(pBranch))
+            {
+                HelperClasses.Logger.Log("Rejected invalid branch/mode name for GitHub URL.", true, 0);
+                return "";
+            }
+            string url = OfficialRawGithubBase + pBranch.Trim().ToLowerInvariant() + "/Installer/" + pFileName;
+            return HelperClasses.FileHandling.IsOfficialProjectUrl(url) ? url : "";
+        }
+
         /// <summary>
         /// XML for AutoUpdaterFile
         /// </summary>
         public async static Task<string> XML_AutoUpdate()
         {
-            string masterURL = "https://raw.githubusercontent.com/TwosHusbandS/Project-127/master/Installer/Update.xml";
-            string modeURL = "https://raw.githubusercontent.com/TwosHusbandS/Project-127/" + P127Branch.ToLower() + "/Installer/Update.xml";
+            string masterURL = OfficialRawGithubBase + "master/Installer/Update.xml";
+            string modeURL = GetOfficialRawInstallerUrl(P127Branch, "Update.xml");
 
-            string modeXML = await HelperClasses.FileHandling.GetStringFromURL(modeURL, true).ConfigureAwait(continueOnCapturedContext: false);
+            string modeXML = String.IsNullOrEmpty(modeURL) ? "" : await HelperClasses.FileHandling.GetStringFromURL(modeURL, true).ConfigureAwait(continueOnCapturedContext: false);
 
             if (!String.IsNullOrWhiteSpace(modeXML))
             {
@@ -108,10 +142,10 @@ namespace Project_127
         /// </summary>
         public async static Task<string> XML_DownloadManager()
         {
-            string masterURL = "https://raw.githubusercontent.com/TwosHusbandS/Project-127/master/Installer/DownloadManager.xml";
-            string modeURL = "https://raw.githubusercontent.com/TwosHusbandS/Project-127/" + DMBranch.ToLower() + "/Installer/DownloadManager.xml";
+            string masterURL = OfficialRawGithubBase + "master/Installer/DownloadManager.xml";
+            string modeURL = GetOfficialRawInstallerUrl(DMBranch, "DownloadManager.xml");
 
-            string modeXML = await HelperClasses.FileHandling.GetStringFromURL(modeURL, true).ConfigureAwait(continueOnCapturedContext: false);
+            string modeXML = String.IsNullOrEmpty(modeURL) ? "" : await HelperClasses.FileHandling.GetStringFromURL(modeURL, true).ConfigureAwait(continueOnCapturedContext: false);
             if (!String.IsNullOrWhiteSpace(modeXML))
             {
                 return modeXML;
@@ -128,10 +162,10 @@ namespace Project_127
         /// </summary>
         public async static Task<string> XML_MTLOffsetsGithub()
         {
-            string masterURL = "https://raw.githubusercontent.com/TwosHusbandS/Project-127/master/Installer/MTLOffsets.xml";
-            string modeURL = "https://raw.githubusercontent.com/TwosHusbandS/Project-127/" + P127Branch.ToLower() + "/Installer/MTLOffsets.xml";
+            string masterURL = OfficialRawGithubBase + "master/Installer/MTLOffsets.xml";
+            string modeURL = GetOfficialRawInstallerUrl(P127Branch, "MTLOffsets.xml");
 
-            string modeXML = await HelperClasses.FileHandling.GetStringFromURL(modeURL, true).ConfigureAwait(continueOnCapturedContext: false);
+            string modeXML = String.IsNullOrEmpty(modeURL) ? "" : await HelperClasses.FileHandling.GetStringFromURL(modeURL, true).ConfigureAwait(continueOnCapturedContext: false);
 
             if (!String.IsNullOrWhiteSpace(modeXML))
             {
@@ -154,11 +188,17 @@ namespace Project_127
                 {
                     return "internal";
                 }
-                if (Project_127.MySettings.Settings.P127Mode.ToLower() == "default")
+                string mode = Project_127.MySettings.Settings.P127Mode;
+                if (!IsValidBranchName(mode))
+                {
+                    HelperClasses.Logger.Log("Invalid P127 Mode value; falling back to master.", true, 0);
+                    return "master";
+                }
+                if (mode.Trim().ToLowerInvariant() == "default")
                 {
                     return "master";
                 }
-                return Project_127.MySettings.Settings.P127Mode;
+                return mode.Trim();
             }
         }
 
@@ -172,11 +212,17 @@ namespace Project_127
                 {
                     return "internal";
                 }
-                if (Project_127.MySettings.Settings.DMMode.ToLower() == "default")
+                string mode = Project_127.MySettings.Settings.DMMode;
+                if (!IsValidBranchName(mode))
+                {
+                    HelperClasses.Logger.Log("Invalid DM Mode value; falling back to master.", true, 0);
+                    return "master";
+                }
+                if (mode.Trim().ToLowerInvariant() == "default")
                 {
                     return "master";
                 }
-                return Project_127.MySettings.Settings.DMMode;
+                return mode.Trim();
             }
         }
 

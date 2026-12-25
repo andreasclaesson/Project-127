@@ -65,10 +65,16 @@ namespace Project_127.Popups
 		{
             Border_Loading.Visibility = Visibility.Visible;
 
-            string mode1 = tb_Main.Text;
-            string mode2 = tb_Main_DM.Text;
-            string URL1 = "https://raw.githubusercontent.com/TwosHusbandS/Project-127/" + mode1.ToLower() + "/Installer/Update.xml";
-            string URL2 = "https://raw.githubusercontent.com/TwosHusbandS/Project-127/" + mode2.ToLower() + "/Installer/DownloadManager.xml";
+            string mode1 = tb_Main.Text == null ? "" : tb_Main.Text.Trim();
+            string mode2 = tb_Main_DM.Text == null ? "" : tb_Main_DM.Text.Trim();
+            if (!Globals.IsValidBranchName(mode1) || !Globals.IsValidBranchName(mode2))
+            {
+                PopupWrapper.PopupError("Invalid branch/mode name. Use only letters, digits, '.', '_' or '-'.");
+                Border_Loading.Visibility = Visibility.Hidden;
+                return;
+            }
+            string URL1 = "https://raw.githubusercontent.com/TwosHusbandS/Project-127/" + mode1.ToLowerInvariant() + "/Installer/Update.xml";
+            string URL2 = "https://raw.githubusercontent.com/TwosHusbandS/Project-127/" + mode2.ToLowerInvariant() + "/Installer/DownloadManager.xml";
 			Task<string> Task1 = HelperClasses.FileHandling.GetStringFromURL(URL1, true);
 			Task<string> Task2 = HelperClasses.FileHandling.GetStringFromURL(URL2, true);
 			string Github1 = await Task1;
