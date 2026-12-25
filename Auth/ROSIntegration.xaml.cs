@@ -405,6 +405,13 @@ namespace Project_127.Auth
         /// </summary>
         private async void browser_JavascriptMessageReceived(object sender, JavascriptMessageReceivedEventArgs e)
         {
+            IFrame mainFrame = browser == null ? null : browser.GetMainFrame();
+            if (mainFrame == null || !IsTrustedAuthOrigin(mainFrame.Url))
+            {
+                HelperClasses.Logger.Log("Ignored CEF message from untrusted origin.", true, 0);
+                return;
+            }
+
             char[] sep = new char[1];
             sep[0] = ':';
             string[] message = e.Message.ToString().Split(sep, 2);

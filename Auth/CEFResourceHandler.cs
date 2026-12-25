@@ -42,6 +42,46 @@ namespace Project_127.Auth
     }
     public class CEFRequestHandler : RequestHandler
     {
+        private static bool IsAllowedNavigationUrl(string url)
+        {
+            if (String.IsNullOrEmpty(url))
+            {
+                return false;
+            }
+            if (url.StartsWith("about:", StringComparison.OrdinalIgnoreCase)
+                || url.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            Uri uri;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out uri) || uri.Scheme != Uri.UriSchemeHttps)
+            {
+                return false;
+            }
+            return String.Equals(uri.Host, "rgl.rockstargames.com", StringComparison.OrdinalIgnoreCase)
+                || String.Equals(uri.Host, "captive.apple.com", StringComparison.OrdinalIgnoreCase);
+        }
+
+        protected override bool OnBeforeBrowse(IWebBrowser chromiumWebBrowser, IBrowser browser, IFrame frame, IRequest request, bool userGesture, bool isRedirect)
+        {
+            if (request != null && !IsAllowedNavigationUrl(request.Url))
+            {
+                HelperClasses.Logger.Log("Blocked CEF navigation to untrusted URL.", true, 0);
+                return true;
+            }
+            return false;
+        }
+
+        protected override bool OnOpenUrlFromTab(IWebBrowser chromiumWebBrowser, IBrowser browser, IFrame frame, string targetUrl, WindowOpenDisposition targetDisposition, bool userGesture)
+        {
+            if (!IsAllowedNavigationUrl(targetUrl))
+            {
+                HelperClasses.Logger.Log("Blocked CEF tab navigation to untrusted URL.", true, 0);
+                return true;
+            }
+            return false;
+        }
+
         protected override IResourceRequestHandler GetResourceRequestHandler(IWebBrowser chromiumWebBrowser, IBrowser browser, IFrame frame, IRequest request, bool isNavigation, bool isDownload, string requestInitiator, ref bool disableDefaultHandling)
         {
             //HelperClasses.Logger.Log("In GetResourceRequestHandler : " + request.Url);
