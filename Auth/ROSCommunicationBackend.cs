@@ -164,30 +164,33 @@ namespace Project_127.Auth
 
 		private static byte[] DecryptROSData(byte[] data, int size, string sessionKey)
 		{
+			if (data == null || size < 24 || size > data.Length)
+			{
+				throw new InvalidDataException("Invalid ROS response payload.");
+			}
+
 			// Initialize state
 			ROSCryptoState state = new ROSCryptoState();
 
 			// Initialize key container
 			byte[] rc4Key = new byte[16];
-			bool hasSecurity = !String.IsNullOrEmpty(sessionKey); //HaS sEcUrItY, LOL
-
-			byte[] sessKey = new byte[16];
-
-			// Decode sesskey (if applicable)
-			if (hasSecurity)
+			bool hasSecurity = !String.IsNullOrEmpty(sessionKey);
+			if (!hasSecurity)
 			{
-				sessKey = atob(sessionKey);
+				throw new InvalidDataException("Authenticated ROS responses require a session key.");
+			}
+
+			byte[] sessKey = atob(sessionKey);
+			if (sessKey.Length < 16)
+			{
+				throw new InvalidDataException("Invalid ROS session key.");
 			}
 
 			// Decrypt the RC4 key
 			for (int i = 0; i < 16; i++)
 			{
 				rc4Key[i] = (byte)(data[i] ^ state.GetXorKey()[i]);
-
-				if (hasSecurity)
-				{
-					rc4Key[i] ^= sessKey[i];
-				}
+				rc4Key[i] ^= sessKey[i];
 			}
 
 			// Read in blocksize
@@ -196,39 +199,144 @@ namespace Project_127.Auth
 			// Sadly, bitconverter doesn't have an explicit from Big Endian
 			int blockSize = (blockSizeData[0] << 24) + (blockSizeData[1] << 16) +
 				(blockSizeData[2] << 8) + blockSizeData[1] + 20;
-			byte[] encblock = data;//.ToArray();
+			if (blockSize <= 20 || blockSize > 10 * 1024 * 1024)
+			{
+				throw new InvalidDataException("Invalid ROS response block size.");
+			}
+
+			byte[] blockSizeCipher = new byte[4];
+			Buffer.BlockCopy(data, 16, blockSizeCipher, 0, 4);
 
 			List<byte> encresult = new List<byte>();
+			encresult.AddRange(blockSizeCipher);
 
-			encresult.AddRange(new ArraySegment<byte>(encblock, 16, 4));
 			// Block handling:
+			var blocks = new List<RosResponseBlock>();
 			int start = 20;
 			while (start < size)
 			{
 				// Find the end
 				int end = Math.Min(size, start + blockSize);
 
-				// We ignore the hash at the end of blocks 
-				end -= 20;
+				// Strip the 20-byte hash at the end of each block
+				int dataEnd = end - 20;
+				if (dataEnd <= start)
+				{
+					throw new InvalidDataException("Truncated ROS response block.");
+				}
 
-				int len = end - start;
+				int len = dataEnd - start;
+				byte[] blockCipher = new byte[len];
+				Buffer.BlockCopy(data, start, blockCipher, 0, len);
+				byte[] blockHash = new byte[20];
+				Buffer.BlockCopy(data, dataEnd, blockHash, 0, 20);
 
-				// Grab data block
-				ArraySegment<byte> block = new ArraySegment<byte>(encblock, start, len);
-
-				// Push to result
-				encresult.AddRange(block);
+				encresult.AddRange(blockCipher);
+				blocks.Add(new RosResponseBlock
+				{
+					CipherText = blockCipher,
+					Hash = blockHash,
+					PlainOffset = encresult.Count - len
+				});
 
 				// Move the start for next iteration
 				start += blockSize;
 			}
 
 			var result = RC4.Decrypt(rc4Key, encresult.ToArray());
+			if (result.Length < 4)
+			{
+				throw new InvalidDataException("Empty ROS response payload.");
+			}
+
+			byte[] hashKey = state.GetHashKey();
+			byte[] headerHmacKey = new byte[16];
+			for (int i = 0; i < 16; i++)
+			{
+				headerHmacKey[i] = (byte)(sessKey[i] ^ state.GetXorKey()[i]);
+			}
+
+			foreach (RosResponseBlock block in blocks)
+			{
+				byte[] blockPlain = new byte[block.CipherText.Length];
+				Buffer.BlockCopy(result, block.PlainOffset, blockPlain, 0, blockPlain.Length);
+				if (!VerifyRosBlockHash(block.Hash, block.CipherText, blockPlain, blockSizeCipher, rc4Key, hashKey)
+					&& !VerifyRosBlockHash(block.Hash, block.CipherText, blockPlain, blockSizeCipher, headerHmacKey, hashKey))
+				{
+					throw new CryptographicException("ROS response integrity check failed.");
+				}
+			}
 
 			return result.Skip(4).ToArray();
-
 		}
 
+		private class RosResponseBlock
+		{
+			public byte[] CipherText;
+			public byte[] Hash;
+			public int PlainOffset;
+		}
+
+		private static bool VerifyRosBlockHash(byte[] expectedHash, byte[] cipherText, byte[] plainText, byte[] blockSizeCipher, byte[] key, byte[] hashKey)
+		{
+			if (VerifyRosHashCandidate(expectedHash, key, cipherText, null)
+				|| VerifyRosHashCandidate(expectedHash, key, cipherText, hashKey)
+				|| VerifyRosHashCandidate(expectedHash, key, plainText, null)
+				|| VerifyRosHashCandidate(expectedHash, key, plainText, hashKey))
+			{
+				return true;
+			}
+
+			byte[] prefixedCipher = new byte[blockSizeCipher.Length + cipherText.Length];
+			Buffer.BlockCopy(blockSizeCipher, 0, prefixedCipher, 0, blockSizeCipher.Length);
+			Buffer.BlockCopy(cipherText, 0, prefixedCipher, blockSizeCipher.Length, cipherText.Length);
+			if (VerifyRosHashCandidate(expectedHash, key, prefixedCipher, null)
+				|| VerifyRosHashCandidate(expectedHash, key, prefixedCipher, hashKey))
+			{
+				return true;
+			}
+
+			byte[] prefixedPlain = new byte[blockSizeCipher.Length + plainText.Length];
+			Buffer.BlockCopy(blockSizeCipher, 0, prefixedPlain, 0, blockSizeCipher.Length);
+			Buffer.BlockCopy(plainText, 0, prefixedPlain, blockSizeCipher.Length, plainText.Length);
+			return VerifyRosHashCandidate(expectedHash, key, prefixedPlain, null)
+				|| VerifyRosHashCandidate(expectedHash, key, prefixedPlain, hashKey);
+		}
+
+		private static bool VerifyRosHashCandidate(byte[] expectedHash, byte[] key, byte[] content, byte[] suffix)
+		{
+			byte[] input;
+			if (suffix == null)
+			{
+				input = content;
+			}
+			else
+			{
+				input = new byte[content.Length + suffix.Length];
+				Buffer.BlockCopy(content, 0, input, 0, content.Length);
+				Buffer.BlockCopy(suffix, 0, input, content.Length, suffix.Length);
+			}
+
+			using (var hmac = new HMACSHA1())
+			{
+				hmac.Key = key;
+				return FixedTimeEquals(expectedHash, hmac.ComputeHash(input));
+			}
+		}
+
+		private static bool FixedTimeEquals(byte[] left, byte[] right)
+		{
+			if (left == null || right == null || left.Length != right.Length)
+			{
+				return false;
+			}
+			int diff = 0;
+			for (int i = 0; i < left.Length; i++)
+			{
+				diff |= left[i] ^ right[i];
+			}
+			return diff == 0;
+		}
 		private static byte[] HeadersHmac(byte[] challenge, string method, string path, string sessionKey, string sessionTicket)
 		{
 			var HMAC = new HMACSHA1();
@@ -450,7 +558,7 @@ namespace Project_127.Auth
 
 			var req = new HttpRequestMessage
 			{
-				RequestUri = new Uri("http://prod.ros.rockstargames.com/launcher/11/launcherservices/app.asmx/GetTitleAccessToken2"),
+				RequestUri = new Uri("https://prod.ros.rockstargames.com/launcher/11/launcherservices/app.asmx/GetTitleAccessToken2"),
 				Method = HttpMethod.Post,
 			};
 			req.Headers.Add("Host", "prod.ros.rockstargames.com");
@@ -480,10 +588,20 @@ namespace Project_127.Auth
 				return tgr;
 			}
 			byte[] rawResp = res.Content.ReadAsByteArrayAsync().Result;
-			string xmldoc = Encoding.UTF8.GetString(DecryptROSData(rawResp, rawResp.Length, session.sessionKey));
-			var xml = new XPathDocument(new StringReader(xmldoc));
-			var nav = xml.CreateNavigator();
-
+			XPathNavigator nav;
+			try
+			{
+				string xmldoc = Encoding.UTF8.GetString(DecryptROSData(rawResp, rawResp.Length, session.sessionKey));
+				var xml = new XPathDocument(new StringReader(xmldoc));
+				nav = xml.CreateNavigator();
+			}
+			catch (Exception ex)
+			{
+				tgr.error = true;
+				tgr.status = -1;
+				tgr.text = "Could not validate response integrity: " + ex.Message;
+				return tgr;
+			}
 			if (NavGetOrDefault(nav, "//*[local-name()='Response']/*[local-name()='Status']", 0) == 0)
 			{
 				tgr.error = true;
@@ -510,7 +628,7 @@ namespace Project_127.Auth
 
 			//req2.Headers.TryAddWithoutValidation("locale", "en-US");
 			//req2.Headers.TryAddWithoutValidation("machineHash", btoa(mh));
-			var targetURI = new Uri("http://prod.ros.rockstargames.com/launcher/11/launcherservices/entitlements.asmx/GetEntitlementBlock");
+			var targetURI = new Uri("https://prod.ros.rockstargames.com/launcher/11/launcherservices/entitlements.asmx/GetEntitlementBlock");
 			var LKey = new List<byte>();
 			byte[] reqBody2 = EncryptROSData(BuildPostString(
 				new Dictionary<string, string>{
@@ -623,31 +741,9 @@ namespace Project_127.Auth
 			//*/
 
 
-			var launcBin = LKey.ToArray();
-			var outdir = Settings.GTAVInstallationPath;
-			if (!outdir.EndsWith("\\"))
-			{
-				outdir += "\\";
-			}
-
-			HelperClasses.FileHandling.deleteFile(outdir + "launc.dat");
-
-			using (var b = new BinaryWriter(File.Open(outdir + "launc.dat", FileMode.Create)))
-			{
-				b.Write(launcBin);
-			}
-
-			// Other logging Statement
-			// HelperClasses.Logger.Log("Token generated. DoesExist: " + HelperClasses.FileHandling.doesFileExist(OutputFilePath));
-
-
-			tgr.error = false;
-			tgr.status = 200;
-			tgr.text = "Launcher token data written";
-
 			var req2 = new HttpRequestMessage
 			{
-				RequestUri = new Uri("http://prod.ros.rockstargames.com/launcher/11/launcherservices/entitlements.asmx/GetEntitlementBlock"),
+				RequestUri = new Uri("https://prod.ros.rockstargames.com/launcher/11/launcherservices/entitlements.asmx/GetEntitlementBlock"),
 				Method = HttpMethod.Post,
 			};
 			req2.Headers.Add("Host", "prod.ros.rockstargames.com");
@@ -669,8 +765,10 @@ namespace Project_127.Auth
 				tgr.text = String.Format("Ownership Verification Error {0}: {1}\r\n{2}",
 					(int)res.StatusCode, res.StatusCode, res.Content.ReadAsStringAsync().Result);
 				tgr.status = (int)res.StatusCode + 1000;
+				return tgr;
 			}
-			else
+
+			try
 			{
 				var rawResp = res.Content.ReadAsByteArrayAsync().Result;
 				string exmldoc = Encoding.UTF8.GetString(DecryptROSData(rawResp, rawResp.Length, session.sessionKey));
@@ -686,15 +784,37 @@ namespace Project_127.Auth
 						);
 					tgr.status = -1001;
 					session.destroy();
+					return tgr;
 				}
-
 			}
+			catch (Exception ex)
+			{
+				tgr.error = true;
+				tgr.status = -1001;
+				tgr.text = "Could not validate response integrity: " + ex.Message;
+				session.destroy();
+				return tgr;
+			}
+
+			var launcBin = LKey.ToArray();
+			var outdir = Settings.GTAVInstallationPath;
+			if (!outdir.EndsWith("\\"))
+			{
+				outdir += "\\";
+			}
+
+			HelperClasses.FileHandling.deleteFile(outdir + "launc.dat");
+
+			using (var b = new BinaryWriter(File.Open(outdir + "launc.dat", FileMode.Create)))
+			{
+				b.Write(launcBin);
+			}
+
+			tgr.error = false;
+			tgr.status = 200;
+			tgr.text = "Launcher token data written";
 			return tgr;
-
-
-			//return tgr;
 		}
-
 		private static int nextSessionValidityCheck = 0;
 
 		/// <summary>
