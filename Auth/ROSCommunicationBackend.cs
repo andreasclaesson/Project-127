@@ -592,7 +592,7 @@ namespace Project_127.Auth
 			try
 			{
 				string xmldoc = Encoding.UTF8.GetString(DecryptROSData(rawResp, rawResp.Length, session.sessionKey));
-				var xml = new XPathDocument(new StringReader(xmldoc));
+				var xml = HelperClasses.FileHandling.SafeLoadXPathDocument(xmldoc);
 				nav = xml.CreateNavigator();
 			}
 			catch (Exception ex)
@@ -772,7 +772,7 @@ namespace Project_127.Auth
 			{
 				var rawResp = res.Content.ReadAsByteArrayAsync().Result;
 				string exmldoc = Encoding.UTF8.GetString(DecryptROSData(rawResp, rawResp.Length, session.sessionKey));
-				var exml = new XPathDocument(new StringReader(exmldoc));
+				var exml = HelperClasses.FileHandling.SafeLoadXPathDocument(exmldoc);
 				var enav = exml.CreateNavigator();
 				if (NavGetOrDefault(enav, "//*[local-name()='Response']/*[local-name()='Status']", 0) == 0) //you are here
 				{

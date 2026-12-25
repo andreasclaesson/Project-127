@@ -9,6 +9,8 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using System.Xml;
+using System.Xml.XPath;
 using Project_127;
 using Project_127.Auth;
 using Project_127.HelperClasses;
@@ -1451,6 +1453,29 @@ string lpSymlinkFileName, string lpTargetFileName, SymbolicLink dwFlags);
             using (var stream = File.OpenRead(pFilePath))
             {
                 return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+            }
+        }
+
+        /// <summary>
+        /// Parses XML into an XPathDocument with DTD processing and external entity resolution disabled.
+        /// </summary>
+        public static XPathDocument SafeLoadXPathDocument(string pXml)
+        {
+            if (pXml == null)
+            {
+                throw new ArgumentNullException("pXml");
+            }
+
+            var settings = new XmlReaderSettings();
+            settings.DtdProcessing = DtdProcessing.Prohibit;
+            settings.XmlResolver = null;
+            settings.MaxCharactersFromEntities = 0;
+            settings.IgnoreComments = true;
+
+            using (var stringReader = new StringReader(pXml))
+            using (var xmlReader = XmlReader.Create(stringReader, settings))
+            {
+                return new XPathDocument(xmlReader);
             }
         }
 

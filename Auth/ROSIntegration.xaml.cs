@@ -426,19 +426,33 @@ namespace Project_127.Auth
                     signinInProgress = true;
                     //login(message[1]);
 
-                    jsond = json.Deserialize<Dictionary<String, String>>(message[1]);
-                    //MessageBox.Show(message[1]); //For debugging
-                    var uexml = jsond["XMLResponse"];
-                    var xmls = System.Net.WebUtility.UrlDecode(uexml);
-                    XPathDocument xml = new XPathDocument(new StringReader(xmls));
-                    XPathNavigator nav = xml.CreateNavigator();
+                    XPathNavigator nav;
+                    string ticket;
+                    string sessionKey;
+                    string sessionTicket;
+                    string RockstarNick;
+                    UInt64 RockstarID;
+                    Int64 ctime;
+                    try
+                    {
+                        jsond = json.Deserialize<Dictionary<String, String>>(message[1]);
+                        var uexml = jsond["XMLResponse"];
+                        var xmls = System.Net.WebUtility.UrlDecode(uexml);
+                        XPathDocument xml = HelperClasses.FileHandling.SafeLoadXPathDocument(xmls);
+                        nav = xml.CreateNavigator();
 
-                    string ticket = jsond["ticket"];
-                    string sessionKey = jsond["sessionKey"];
-                    string sessionTicket = nav.SelectSingleNode("//*[local-name()='Response']/*[local-name()='SessionTicket']").Value;
-                    var RockstarID = UInt64.Parse(nav.SelectSingleNode("//*[local-name()='Response']/*[local-name()='RockstarAccount']/*[local-name()='RockstarId']").Value);
-                    var ctime = Int64.Parse(nav.SelectSingleNode("//*[local-name()='Response']/*[local-name()='PosixTime']").Value);
-                    var RockstarNick = nav.SelectSingleNode("//*[local-name()='Response']/*[local-name()='RockstarAccount']/*[local-name()='Nickname']").Value; //For (future?) use
+                        ticket = jsond["ticket"];
+                        sessionKey = jsond["sessionKey"];
+                        sessionTicket = nav.SelectSingleNode("//*[local-name()='Response']/*[local-name()='SessionTicket']").Value;
+                        RockstarID = UInt64.Parse(nav.SelectSingleNode("//*[local-name()='Response']/*[local-name()='RockstarAccount']/*[local-name()='RockstarId']").Value);
+                        ctime = Int64.Parse(nav.SelectSingleNode("//*[local-name()='Response']/*[local-name()='PosixTime']").Value);
+                        RockstarNick = nav.SelectSingleNode("//*[local-name()='Response']/*[local-name()='RockstarAccount']/*[local-name()='Nickname']").Value;
+                    }
+                    catch (Exception ex)
+                    {
+                        HelperClasses.Logger.Log("Rejected invalid signin payload: " + ex.Message);
+                        return;
+                    }
                                                                                                                                                                 // Call our version of validate
                     bool valsucess = await ROSCommunicationBackend.Login(ticket, sessionKey, sessionTicket, RockstarID, ctime, RockstarNick);
                     // Do something with valsuccess (true if ownership is valid)

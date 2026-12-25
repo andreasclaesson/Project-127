@@ -857,7 +857,7 @@ namespace Project_127.HelperClasses
             {
                 try
                 {
-                    xml = new XPathDocument(new System.IO.StringReader(xmls));//);
+                    xml = HelperClasses.FileHandling.SafeLoadXPathDocument(xmls);
                 }
                 catch (Exception ex)
                 {
