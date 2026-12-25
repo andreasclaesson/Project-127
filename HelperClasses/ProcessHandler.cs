@@ -588,6 +588,11 @@ namespace Project_127.HelperClasses
 
         }
 
+        public static string EscapePowerShellSingleQuoted(string value)
+        {
+            return "'" + (value ?? "").Replace("'", "''") + "'";
+        }
+
         public static bool ExecutePowershel(string command)
         {
             HelperClasses.Logger.Log("Executing Powershell.", 1);

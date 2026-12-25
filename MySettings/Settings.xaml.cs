@@ -2203,10 +2203,10 @@ namespace Project_127.MySettings
 
                 // Done intentionally like this, so user is kinda aware that something is happening
                 string command = "";
-                command += "Add-MpPreference -ControlledFolderAccessAllowedApplications '" + LauncherLogic.GTAVFilePath.TrimEnd('\\') + @"\playgtav.exe" + "'";
-                command += "; Add-MpPreference -ControlledFolderAccessAllowedApplications '" + LauncherLogic.GTAVFilePath.TrimEnd('\\') + @"\gtavlauncher.exe" + "'";
-                command += "; Add-MpPreference -ControlledFolderAccessAllowedApplications '" + LauncherLogic.GTAVFilePath.TrimEnd('\\') + @"\gta5.exe" + "'";
-                command += "; Add-MpPreference -ControlledFolderAccessAllowedApplications '" + Process.GetCurrentProcess().MainModule.FileName + "'";
+                command += "Add-MpPreference -ControlledFolderAccessAllowedApplications " + HelperClasses.ProcessHandler.EscapePowerShellSingleQuoted(LauncherLogic.GTAVFilePath.TrimEnd('\\') + @"\playgtav.exe");
+                command += "; Add-MpPreference -ControlledFolderAccessAllowedApplications " + HelperClasses.ProcessHandler.EscapePowerShellSingleQuoted(LauncherLogic.GTAVFilePath.TrimEnd('\\') + @"\gtavlauncher.exe");
+                command += "; Add-MpPreference -ControlledFolderAccessAllowedApplications " + HelperClasses.ProcessHandler.EscapePowerShellSingleQuoted(LauncherLogic.GTAVFilePath.TrimEnd('\\') + @"\gta5.exe");
+                command += "; Add-MpPreference -ControlledFolderAccessAllowedApplications " + HelperClasses.ProcessHandler.EscapePowerShellSingleQuoted(Process.GetCurrentProcess().MainModule.FileName);
 
                 HelperClasses.ProcessHandler.ExecutePowershel(command);
             }
@@ -2229,9 +2229,9 @@ namespace Project_127.MySettings
 
                 // Done intentionally like this, so user is kinda aware that something is happening
                 string command = "";
-                command += "Add-MpPreference -ExclusionPath '" + Globals.ProjectInstallationPath + "'";
-                command += "; Add-MpPreference -ExclusionPath '" + LauncherLogic.GTAVFilePath + "'";
-                command += "; Add-MpPreference -ExclusionPath '" + LauncherLogic.ZIPFilePath.TrimEnd('\\') + @"\Project_127_Files\" + "'";
+                command += "Add-MpPreference -ExclusionPath " + HelperClasses.ProcessHandler.EscapePowerShellSingleQuoted(Globals.ProjectInstallationPath);
+                command += "; Add-MpPreference -ExclusionPath " + HelperClasses.ProcessHandler.EscapePowerShellSingleQuoted(LauncherLogic.GTAVFilePath);
+                command += "; Add-MpPreference -ExclusionPath " + HelperClasses.ProcessHandler.EscapePowerShellSingleQuoted(LauncherLogic.ZIPFilePath.TrimEnd('\\') + @"\Project_127_Files\");
 
                 HelperClasses.ProcessHandler.ExecutePowershel(command);
             }

@@ -945,6 +945,27 @@ namespace Project_127
             HelperClasses.Logger.Log("Repair is done. Files in Upgrade Folder deleted.");
         }
 
+        private static bool ContainsUnsafeCmdCharacters(string value)
+        {
+            if (String.IsNullOrEmpty(value))
+            {
+                return false;
+            }
+            char[] unsafeChars = new char[] { '&', '|', '<', '>', '^', '%', '\r', '\n', '"' };
+            return value.IndexOfAny(unsafeChars) >= 0;
+        }
+
+        private static string QuoteCmdWorkingDirectory(string pPath)
+        {
+            string path = (pPath ?? "").TrimEnd('\\');
+            if (path.IndexOfAny(new char[] { '"', '%', '\r', '\n' }) >= 0)
+            {
+                HelperClasses.Logger.Log("Rejected unsafe path in GTA launch command.", true, 0);
+                return "\"\"";
+            }
+            return "\"" + path + "\\\"";
+        }
+
         public static string GetFullCommandLineArgsForStarting()
         {
             bool viaSteam = (Settings.Retailer == Settings.Retailers.Steam && !Settings.EnableDontLaunchThroughSteam && LaunchWay == LaunchWays.DragonEmu);
@@ -954,17 +975,25 @@ namespace Project_127
 
             if (viaSteam)
             {
-                tmp += @"/c cd /d " + "\"" + Globals.SteamInstallPath.TrimEnd('\\') + @"\" + "\"" + @" && ";
+                tmp += @"/c cd /d " + QuoteCmdWorkingDirectory(Globals.SteamInstallPath) + @" && ";
             }
             else
             {
-                tmp += @"/c cd /d " + "\"" + LauncherLogic.GTAVFilePath.TrimEnd('\\') + @"\" + "\"" + @" && ";
+                tmp += @"/c cd /d " + QuoteCmdWorkingDirectory(LauncherLogic.GTAVFilePath) + @" && ";
             }
 
 
             if (Settings.EnableOverWriteGTACommandLineArgs && InstallationState == InstallationStates.Downgraded)
             {
-                tmp += Settings.OverWriteGTACommandLineArgs;
+                if (ContainsUnsafeCmdCharacters(Settings.OverWriteGTACommandLineArgs))
+                {
+                    HelperClasses.Logger.Log("Rejected unsafe custom GTA command-line arguments.", true, 0);
+                    tmp += GetStartCommandLineArgs();
+                }
+                else
+                {
+                    tmp += Settings.OverWriteGTACommandLineArgs;
+                }
             }
             else
             {
